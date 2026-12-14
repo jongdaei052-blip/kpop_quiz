@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>K-POP INTRO QUIZ · IndexedDB</title>
+<style>
+:root{--bg:#10101a;--panel:#1d1c2d;--line:#39364f;--pink:#ff72b2;--purple:#9c8cff;--text:#f8f6ff;--muted:#aaa7bd;--green:#69dfb4;--red:#ff8585}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#30213e,#10101a 58%);color:var(--text);font-family:system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif}
+main{max-width:960px;margin:auto;padding:22px 15px 48px}.hero{text-align:center;padding:22px 5px}.tag{font-size:11px;font-weight:900;letter-spacing:1px;padding:6px 12px;border-radius:30px;background:#4b2842;color:#ffd6e9}.hero h1{font-size:clamp(32px,7vw,54px);letter-spacing:-2px;margin:14px 0 4px}.hero p,.muted{color:var(--muted);font-size:13px}
+.panel{background:#1d1c2deF;border:1px solid var(--line);border-radius:19px;padding:17px;margin:13px 0;box-shadow:0 12px 35px #0003}.panel h2{font-size:17px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.stat{background:#11111d;border-radius:13px;padding:11px;text-align:center}.stat b{display:block;font-size:23px}.stat span{font-size:11px;color:var(--muted)}
+input,button{font:inherit}input[type=file]{width:100%;font-size:12px;color:var(--muted)}input[type=text]{width:100%;min-width:0;background:#11111d;color:white;border:1px solid #4a4762;border-radius:11px;padding:12px}
+button{border:0;border-radius:11px;padding:12px 15px;background:linear-gradient(100deg,var(--pink),var(--purple));color:#191323;font-weight:850;cursor:pointer}button.secondary{background:#303047;color:white;border:1px solid #4a4862}button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.small{font-size:12px;line-height:1.55;color:var(--muted)}
+.playbox{text-align:center;padding:20px 12px;background:linear-gradient(145deg,#29233e,#181827);border:1px solid #4b4261;border-radius:16px}.note{font-size:38px}.playbox h2{margin:8px 0}.playbox p{color:var(--muted);font-size:13px}
+.answerrow{display:flex;gap:8px;margin-top:12px}.answerrow input{flex:1}.feedback{min-height:27px;margin:12px 0 0;font-weight:800}.cover{display:none;width:175px;height:175px;object-fit:cover;border-radius:15px;margin:13px auto 5px;box-shadow:0 10px 25px #0007}
+.list{max-height:200px;overflow:auto;color:var(--muted);font-size:12px;line-height:1.9}.pill{display:inline-block;border:1px solid #4c4964;border-radius:20px;padding:5px 9px;font-size:11px;color:#d9d4ee}.progress{height:6px;background:#343248;border-radius:20px;overflow:hidden;margin:12px 0 17px}.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pink),var(--purple))}
+@media(max-width:620px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.answerrow{flex-direction:column}.panel{padding:14px}}
+</style></head>
+<body><main>
+<header class="hero"><span class="tag">K-POP MUSIC GAME</span><h1>INTRO QUIZ</h1><p>10,000 TRACKS · RANDOM · NO DUPLICATES</p></header>
+<section class="panel"><h2>💾 브라우저 DB 상태</h2><div class="row"><span class="pill" id="dbState">DB 연결 중...</span><span class="pill" id="storageState">저장 공간 확인 중...</span></div><p class="small">곡 정보·앨범 커버 주소·미리듣기 주소와 직접 등록한 음원은 이 브라우저의 IndexedDB에 저장돼. 같은 브라우저에서 다시 접속하면 불러올 수 있어.</p></section>
+<section class="grid">
+ <div class="panel"><h2>🎵 음원 DB에 추가</h2><input id="audioFiles" type="file" accept="audio/*" multiple><p class="small">파일명은 <b>가수 - 곡명.mp3</b> 형식을 추천해. 한 번에 여러 곡을 추가할 수 있어. 전체 최대 10,000곡.</p><div class="small" id="audioStatus"></div></div>
+ <div class="panel"><h2>🖼️ 앨범 커버 DB에 추가</h2><input id="coverFiles" type="file" accept="image/*" multiple><p class="small">이미지 파일 이름을 곡명과 같게 해 줘. 예: <b>Supernova.jpg</b>. 곡명과 일치하는 곡에 자동 연결돼.</p><div class="small" id="coverStatus"></div></div>
+</section>
+<section class="panel"><h2>📊 플레이 기록</h2><div class="stats"><div class="stat"><b id="total">0</b><span>DB 등록 곡</span></div><div class="stat"><b id="score">0</b><span>이번 판 정답</span></div><div class="stat"><b id="wrong">0</b><span>이번 판 오답</span></div><div class="stat"><b id="played">0</b><span>이번 판 출제</span></div></div><p class="small" id="record">누적 기록을 불러오는 중...</p></section>
+
+<section class="panel" id="apiImport">
+ <h2>🌐 한국 음악 카탈로그 자동 수집</h2>
+ <p class="small">Apple 한국 스토어의 공개 검색 API에서 곡 정보·앨범 커버·제공되는 미리듣기를 찾아 브라우저 DB에 추가해. 한국어 곡명 또는 아티스트가 포함된 결과만 우선 수집하고, 이미 등록된 곡은 건너뛰어.</p>
+ <div class="row" style="margin:10px 0">
+  <label class="small">시작 연도 <select id="yearFrom"><option>2000</option><option>2005</option><option>2010</option><option>2015</option><option>2020</option><option>2024</option><option>2025</option><option>2026</option></select></label>
+  <label class="small">끝 연도 <select id="yearTo"><option>2026</option><option>2025</option><option>2024</option><option>2020</option><option>2019</option><option>2015</option><option>2010</option><option>2009</option></select></label>
+ </div>
+ <div class="row"><button id="collectAll">선택 기간 전체 장르 수집</button><button class="secondary" id="stopCollect">수집 중지</button></div>
+ <div class="small" id="apiProgress" style="margin-top:10px">아직 API 수집을 시작하지 않았어.</div>
+ <div class="small">장르: 아이돌·K-pop / 발라드 / 인디·밴드 / R&B / 힙합 / OST / 트로트. API 검색 결과 및 미리듣기 제공 여부에 따라 수집량은 달라져.</div>
+</section>
+
+<section class="panel"><div class="row"><h2 style="margin:0">🎧 퀴즈 플레이</h2><span class="pill" id="remaining">준비 완료</span></div><div class="progress"><i id="bar"></i></div>
+ <div class="playbox"><div class="note">🎶</div><h2 id="prompt">곡을 DB에 추가하고 시작!</h2><p id="subprompt">한 판에서 이미 나온 곡은 다시 나오지 않아.</p><audio id="player" controls style="display:none;width:min(100%,420px)"></audio>
+ <div class="answerrow"><input id="guess" type="text" placeholder="노래 제목 입력" autocomplete="off"><button id="submit" disabled>정답 확인</button></div><div class="feedback" id="feedback"></div><img id="cover" class="cover" alt="앨범 커버"><div id="answerTitle" style="font-size:20px;font-weight:900"></div><div id="answerArtist" class="muted"></div></div>
+ <div class="row" style="margin-top:13px"><button id="start">랜덤 퀴즈 시작</button><button id="next" class="secondary" disabled>다음 문제</button></div>
+</section>
+<section class="panel"><h2>📚 DB 곡 목록</h2><div id="trackList" class="list">DB를 불러오는 중...</div></section>
+<section class="panel"><h2>🧰 데이터 관리</h2><div class="row"><button class="secondary" id="export">DB 백업 내보내기 안내</button><button class="secondary" id="clearHistory">누적 기록 초기화</button></div><p class="small">현재 버전은 브라우저 저장소에 자동 저장해. 음원과 커버 원본을 포함한 전체 DB 백업/기기 간 이동 기능은 아직 포함되지 않았어.</p></section>
+<p class="small" style="text-align:center">개인적으로 사용할 권리가 있는 음원·이미지 파일을 등록해 줘.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let db, tracks=[], deck=[], current=null, score=0, wrong=0, played=0, answered=false;
+const DB_NAME="KpopIntroQuizDB", DB_VERSION=1;
+const normalize=s=>(s||"").toLowerCase().replace(/\.[^.]+$/,"").replace(/\[[^\]]*\]|\([^)]*\)/g,"").replace(/[\s_\-–—'’!?,.]/g,"");
+function parseName(name){let b=name.replace(/\.[^.]+$/,""),p=b.split(/\s[-–—]\s/);return p.length>1?{artist:p[0].trim(),title:p.slice(1).join(" - ").trim()}:{artist:"",title:b.trim()};}
+function openDB(){return new Promise((resolve,reject)=>{let req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{let d=req.result;if(!d.objectStoreNames.contains("tracks")){let s=d.createObjectStore("tracks",{keyPath:"id",autoIncrement:true});s.createIndex("title","title",{unique:false});}if(!d.objectStoreNames.contains("meta"))d.createObjectStore("meta",{keyPath:"key"});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+function txDone(tx){return new Promise((res,rej)=>{tx.oncomplete=()=>res();tx.onerror=tx.onabort=()=>rej(tx.error);});}
+async function allTracks(){return new Promise((res,rej)=>{let r=db.transaction("tracks").objectStore("tracks").getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+async function saveMeta(key,value){let tx=db.transaction("meta","readwrite");tx.objectStore("meta").put({key,value});await txDone(tx);}
+async function getMeta(key,def){return new Promise(res=>{let r=db.transaction("meta").objectStore("meta").get(key);r.onsuccess=()=>res(r.result?r.result.value:def);r.onerror=()=>res(def);});}
+async function updateStats(){tracks=await allTracks();$("total").textContent=tracks.length;$("trackList").innerHTML=tracks.length?tracks.slice(0,250).map((t,i)=>`${i+1}. ${t.releaseDate?String(t.releaseDate).slice(0,4)+" · ":""}${t.artist?t.artist+" — ":""}${t.title}${(t.coverBlob||t.coverUrl)?" 🖼️":""}`).join("<br>")+(tracks.length>250?`<br>… 외 ${tracks.length-250}곡`:""):"아직 등록된 곡이 없어.";let m=await getMeta("lifetime",{correct:0,wrong:0,games:0});$("record").textContent=`누적 정답 ${m.correct}회 · 누적 오답 ${m.wrong}회 · 완료한 판 ${m.games}회`;}
+function showStorage(){if(navigator.storage?.estimate){navigator.storage.estimate().then(x=>{$("storageState").textContent=`저장소 사용 ${(x.usage/1048576||0).toFixed(1)}MB / ${(x.quota/1048576||0).toFixed(0)}MB`;});}else $("storageState").textContent="저장 공간 정보 미지원";}
+async function init(){try{if(!("indexedDB" in window))throw Error("IndexedDB 미지원");db=await openDB();$("dbState").textContent="IndexedDB 연결 완료";await updateStats();showStorage();}catch(e){$("dbState").textContent="DB 연결 실패";$("prompt").textContent="브라우저의 로컬 저장 기능을 사용할 수 없어.";console.error(e);}}
+$("audioFiles").onchange=async e=>{let files=[...e.target.files].filter(f=>f.type.startsWith("audio/"));let room=10000-tracks.length;if(room<=0){$("audioStatus").textContent="10,000곡 한도에 도달했어.";return;}files=files.slice(0,room);let tx=db.transaction("tracks","readwrite"),store=tx.objectStore("tracks");for(let f of files){let p=parseName(f.name);store.add({...p,audioBlob:f,coverBlob:null,addedAt:Date.now()});}try{await txDone(tx);$("audioStatus").textContent=`${files.length}곡 DB 저장 완료!`;await updateStats();showStorage();}catch(err){$("audioStatus").textContent="저장 실패: 저장 공간이 부족할 수 있어.";console.error(err);}e.target.value="";};
+$("coverFiles").onchange=async e=>{let files=[...e.target.files].filter(f=>f.type.startsWith("image/"));let changed=0;for(let f of files){let key=normalize(f.name);let t=tracks.find(x=>normalize(x.title)===key)||tracks.find(x=>key&&normalize(x.title).includes(key));if(t){let tx=db.transaction("tracks","readwrite");tx.objectStore("tracks").put({...t,coverBlob:f});await txDone(tx);changed++;}}$("coverStatus").textContent=`${changed}개 커버 연결 완료. 파일명과 곡명이 일치하는지 확인해 줘.`;await updateStats();showStorage();e.target.value="";};
+function stopPlayer(){let p=$("player");p.pause();p.removeAttribute("src");p.load();p.style.display="none";}
+async function newQuestion(){if(!deck.length){current=null;stopPlayer();$("prompt").textContent="이번 판 완료! 🎉";$("subprompt").textContent=`${played}곡 출제 · 정답 ${score} · 오답 ${wrong}`;$("submit").disabled=true;$("next").disabled=true;let m=await getMeta("lifetime",{correct:0,wrong:0,games:0});m.games++;await saveMeta("lifetime",m);await updateStats();return;}
+current=deck.pop();answered=false;stopPlayer();let p=$("player");p.src=current.audioBlob?URL.createObjectURL(current.audioBlob):(current.audioUrl||"");p.style.display=p.src?"block":"none";$("prompt").textContent="인트로를 듣고 정답을 입력해 봐!";$("subprompt").textContent="재생 버튼을 눌러 음원을 들어 봐."; $("guess").value="";$("guess").disabled=false;$("submit").disabled=false;$("next").disabled=true;$("feedback").textContent="";$("cover").style.display="none";$("answerTitle").textContent="";$("answerArtist").textContent="";$("remaining").textContent=`남은 곡 ${deck.length}곡`;$("bar").style.width=(played/(played+deck.length+1)*100)+"%";}
+$("start").onclick=async()=>{tracks=await allTracks();if(!tracks.length){$("feedback").textContent="먼저 음원을 등록해 줘!";return;}deck=[...tracks].sort(()=>Math.random()-.5);score=wrong=played=0;$("score").textContent=0;$("wrong").textContent=0;$("played").textContent=0;newQuestion();};
+$("submit").onclick=async()=>{if(!current||answered)return;let g=normalize($("guess").value);if(!g){$("feedback").textContent="곡 제목을 입력해 줘!";return;}answered=true;played++;let ok=g===normalize(current.title);if(ok){score++;$("feedback").textContent="정답! 🎉";$("feedback").style.color="var(--green)";}else{$("feedback").textContent="아쉽다! 정답을 확인해 봐.";$("feedback").style.color="var(--red)";wrong++;}let m=await getMeta("lifetime",{correct:0,wrong:0,games:0});m.correct+=ok?1:0;m.wrong+=ok?0:1;await saveMeta("lifetime",m);$("guess").disabled=true;$("submit").disabled=true;$("next").disabled=false;$("answerTitle").textContent=current.title;$("answerArtist").textContent=current.artist||"";if(current.coverBlob||current.coverUrl){$("cover").src=current.coverBlob?URL.createObjectURL(current.coverBlob):current.coverUrl;$("cover").style.display="block";}else{$("cover").style.display="none";}$("score").textContent=score;$("wrong").textContent=wrong;$("played").textContent=played;$("remaining").textContent=`남은 곡 ${deck.length}곡`;$("bar").style.width=(played/(played+deck.length)*100)+"%";await updateStats();};
+$("guess").onkeydown=e=>{if(e.key==="Enter"&&!$("submit").disabled)$("submit").click();};
+$("next").onclick=()=>newQuestion();
+$("clearHistory").onclick=async()=>{if(!confirm("누적 정답·오답 기록만 초기화할까? 곡 DB는 삭제되지 않아."))return;await saveMeta("lifetime",{correct:0,wrong:0,games:0});await updateStats();};
+$("export").onclick=()=>alert("현재 버전에는 백업 파일 내보내기가 아직 없어. 브라우저 사이트 데이터/저장소를 지우면 DB가 삭제될 수 있으니 주의해 줘.");
+
+let stopApi=false;
+const apiGenres=[
+ {term:"K-pop 아이돌",label:"아이돌·K-pop"},{term:"한국 발라드",label:"발라드"},
+ {term:"한국 인디 밴드",label:"인디·밴드"},{term:"한국 R&B",label:"R&B"},
+ {term:"한국 힙합",label:"힙합"},{term:"한국 드라마 OST",label:"OST"},
+ {term:"한국 트로트",label:"트로트"}
+];
+const hasHangul=s=>/[가-힣]/.test(s||"");
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function searchApple(term){
+ const url="https://itunes.apple.com/search?"+new URLSearchParams({term,country:"kr",media:"music",entity:"song",limit:"200"});
+ const response=await fetch(url);
+ if(!response.ok)throw Error("Apple 검색 API 응답 오류: "+response.status);
+ return (await response.json()).results||[];
+}
+$("stopCollect").onclick=()=>{stopApi=true;$("apiProgress").textContent="수집 중지 요청됨. 진행 중인 검색이 끝나면 멈춰."};
+$("collectAll").onclick=async()=>{
+ if(!db){$("apiProgress").textContent="DB 연결이 아직 준비되지 않았어.";return;}
+ let from=Number($("yearFrom").value),to=Number($("yearTo").value);
+ if(from>to){$("apiProgress").textContent="시작 연도가 끝 연도보다 늦어.";return;}
+ stopApi=false;$("collectAll").disabled=true;
+ let added=0,skipped=0,queries=0,errors=0;
+ const existing=await allTracks(),ids=new Set(existing.map(t=>String(t.appleTrackId||"")).filter(Boolean));
+ const total=(to-from+1)*apiGenres.length;
+ try{
+  for(let year=from;year<=to&&!stopApi;year++){
+   for(const genre of apiGenres){
+    if(stopApi)break;
+    $("apiProgress").textContent=`수집 중 ${year}년 · ${genre.label} (${queries+1}/${total}) · 추가 ${added}곡`;
+    try{
+     const results=await searchApple(`${genre.term} ${year}`);
+     queries++;
+     const batch=[];
+     for(const r of results){
+      const date=(r.releaseDate||"").slice(0,10),yr=Number(date.slice(0,4));
+      if(yr!==year||!r.trackName||!r.artistName)continue;
+      if(!hasHangul(r.trackName)&&!hasHangul(r.artistName))continue;
+      if(!r.previewUrl){skipped++;continue;}
+      if(ids.has(String(r.trackId))){skipped++;continue;}
+      ids.add(String(r.trackId));
+      batch.push({artist:r.artistName,title:r.trackName,releaseDate:date,genre:r.primaryGenreName||genre.label,collectionName:r.collectionName||"",appleTrackId:r.trackId,audioUrl:r.previewUrl,coverUrl:(r.artworkUrl100||"").replace("100x100","600x600"),storeUrl:r.trackViewUrl||r.collectionViewUrl||"",source:"Apple Search API",addedAt:Date.now()});
+     }
+     if(batch.length){
+      const tx=db.transaction("tracks","readwrite"),store=tx.objectStore("tracks");
+      for(const item of batch){if(existing.length+added>=10000)break;store.add(item);added++;}
+      await txDone(tx);
+     }
+    }catch(err){errors++;console.warn(err);}
+    await wait(300);
+    if(existing.length+added>=10000){stopApi=true;break;}
+   }
+  }
+ }finally{
+  $("collectAll").disabled=false;
+  $("apiProgress").textContent=`수집 종료 · 새로 추가 ${added}곡 · 중복/미리듣기 없음 등 제외 ${skipped}곡 · 검색 ${queries}회 · 오류 ${errors}회${stopApi?" · 중지 또는 10,000곡 한도":""}`;
+  await updateStats();showStorage();
+ }
+};
+
+init();
+</script></body></html>
